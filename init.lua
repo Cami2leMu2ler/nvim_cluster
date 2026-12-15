@@ -56,6 +56,26 @@ opt.concealcursor = "nc"
 opt.list = true
 opt.listchars = { tab = "» ", trail = "·", extends = "▸", precedes = "◂", nbsp = "␣" }
 
+-- Forme du curseur : bloc en normal/visuel, barre fine en insertion, souligné
+-- en remplacement. Nécessite que le terminal gère DECSCUSR — MobaXterm le fait
+-- sur les versions récentes, sinon la ligne est simplement sans effet.
+opt.guicursor = table.concat({
+	"n-v-c:block",
+	"i-ci-ve:ver25",
+	"r-cr:hor20",
+	"o:hor50",
+	"a:blinkwait700-blinkoff400-blinkon250",
+}, ",")
+
+-- Beaucoup de terminaux gardent la dernière forme envoyée après la sortie de
+-- nvim : on restaure une barre fine pour ne pas laisser un bloc dans le shell.
+vim.api.nvim_create_autocmd("VimLeave", {
+	group = vim.api.nvim_create_augroup("restore_cursor", { clear = true }),
+	callback = function()
+		vim.o.guicursor = "a:ver25-blinkon250"
+	end,
+})
+
 -- Filet de sécurité : navigation native si telescope casse un jour.
 opt.path:append("**")
 opt.wildmenu = true
@@ -94,6 +114,12 @@ map("n", "<leader>bx", "<cmd>bp|sp|bn|bd!<CR>", { desc = "Close current buffer" 
 -- Terminal natif à la place de toggleterm
 map("n", "<leader>tt", "<cmd>botright 15split | terminal<CR>", { desc = "Terminal" })
 map("t", "<Esc><Esc>", "<C-\\><C-n>", { desc = "Sortir du mode terminal" })
+
+-- Échap sur la home row, sans rien remapper côté système. Complément de
+-- Caps Lock -> Ctrl gauche (PowerToys) : Ctrl vient du clavier, Échap de nvim.
+-- `Ctrl-[` reste disponible partout, et fonctionne même hors de nvim.
+map("i", "jk", "<Esc>")
+map("i", "kj", "<Esc>")
 
 -- Diagnostics
 map("n", "[d", function()
@@ -203,6 +229,10 @@ require("lazy").setup({
 				-- largement à l'échelle d'un dépôt de travail.
 				layout_strategy = "flex",
 				path_display = { "truncate" },
+				-- telescope 0.1.x appelle nvim-treesitter.parsers.ft_to_lang(),
+				-- une API de la branche master qui n'existe plus sur main.
+				-- L'aperçu retombe sur la syntaxe regex de vim.
+				preview = { treesitter = false },
 			},
 		},
 		keys = {
@@ -289,7 +319,9 @@ require("lazy").setup({
 		"nvim-treesitter/nvim-treesitter",
 		branch = "main",
 		lazy = false,
-		enabled = vim.fn.executable("gcc") == 1,
+		-- La branche main délègue la compilation des parsers au CLI tree-sitter.
+		-- Sans lui (ou sans compilateur C), le plugin est simplement ignoré.
+		enabled = vim.fn.executable("gcc") == 1 and vim.fn.executable("tree-sitter") == 1,
 		build = function()
 			require("nvim-treesitter").update()
 		end,
@@ -386,6 +418,28 @@ require("lazy").setup({
 				end,
 				desc = "Toggle Flash Search",
 			},
+		},
+	},
+
+	-- Navigation unifiée nvim <-> tmux : <C-h/j/k/l> franchissent la frontière
+	-- entre fenêtres nvim et panneaux tmux, sans avoir à sortir par le préfixe.
+	-- Nécessite les bindings miroir dans ~/.tmux.conf, sinon seule la moitié
+	-- nvim répond. Ne PAS remapper <C-h/j/k/l> ailleurs dans ce fichier.
+	{
+		"christoomey/vim-tmux-navigator",
+		cmd = {
+			"TmuxNavigateLeft",
+			"TmuxNavigateDown",
+			"TmuxNavigateUp",
+			"TmuxNavigateRight",
+			"TmuxNavigatePrevious",
+		},
+		keys = {
+			{ "<c-h>", "<cmd><C-U>TmuxNavigateLeft<cr>" },
+			{ "<c-j>", "<cmd><C-U>TmuxNavigateDown<cr>" },
+			{ "<c-k>", "<cmd><C-U>TmuxNavigateUp<cr>" },
+			{ "<c-l>", "<cmd><C-U>TmuxNavigateRight<cr>" },
+			{ "<c-\\>", "<cmd><C-U>TmuxNavigatePrevious<cr>" },
 		},
 	},
 
@@ -491,6 +545,34 @@ require("lazy").setup({
 })
 
 -- ===================================================== LSP (API native 0.11+)
+
+-- L'environnement métier (script d'init CERES) exporte un PYTHONPATH et un
+-- PYTHONHOME qui pointent vers la stdlib Python embarquée de MEDCoupling.
+-- Tout outil Python lancé en héritant de ça charge une stdlib incohérente avec
+-- son propre interpréteur et meurt au démarrage (ModuleNotFoundError sur
+-- _posixsubprocess, msvcrt, importlib._abc selon les cas).
+--
+-- On lance donc les serveurs avec ces deux variables retirées, SANS toucher au
+-- shell lui-même : `env -u VAR` n'affecte que le processus fils.
+local function clean_py(cmd)
+	return vim.list_extend({ "env", "-u", "PYTHONPATH", "-u", "PYTHONHOME" }, cmd)
+end
+
+-- ...mais le PYTHONPATH contient aussi les modules métier qu'on veut que
+-- l'analyse statique résolve (le `from CERES import ...`). On le capture donc
+-- au démarrage de nvim pour le repasser en chemins d'analyse. Conséquence :
+-- lancer nvim APRÈS le script d'environnement CERES, sinon la liste est vide
+-- et les imports métier apparaîtront comme non résolus.
+local function py_extra_paths()
+	local pp = vim.env.PYTHONPATH
+	if not pp or pp == "" then
+		return {}
+	end
+	return vim.split(pp, ":", { trimempty = true })
+end
+
+local PY_PATHS = py_extra_paths()
+
 vim.diagnostic.config({
 	virtual_text = true,
 	severity_sort = true,
@@ -507,20 +589,41 @@ vim.diagnostic.config({
 
 -- Déclaration des serveurs. Aucun n'est activé ici : voir la boucle plus bas.
 vim.lsp.config("basedpyright", {
-	cmd = { "basedpyright-langserver", "--stdio" },
+	cmd = clean_py({ "basedpyright-langserver", "--stdio" }),
 	filetypes = { "python" },
 	root_markers = { "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", ".git" },
 	settings = {
+		-- basedpyright lit les deux espaces de noms ; on remplit les deux pour
+		-- ne pas dépendre de celui qu'il privilégie selon la version.
+		python = {
+			analysis = { extraPaths = PY_PATHS },
+		},
 		basedpyright = {
-			analysis = { typeCheckingMode = "standard", diagnosticMode = "openFilesOnly" },
+			analysis = {
+				typeCheckingMode = "standard",
+				diagnosticMode = "openFilesOnly",
+				extraPaths = PY_PATHS,
+			},
 		},
 	},
 })
 
 vim.lsp.config("pylsp", {
-	cmd = { "pylsp" },
+	cmd = clean_py({ "pylsp" }),
 	filetypes = { "python" },
 	root_markers = { "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", ".git" },
+	settings = {
+		pylsp = {
+			plugins = {
+				jedi = { extra_paths = PY_PATHS },
+				-- ruff tient le lint et le formatage : on coupe les doublons
+				-- intégrés à pylsp pour ne pas voir chaque erreur deux fois.
+				pycodestyle = { enabled = false },
+				pyflakes = { enabled = false },
+				mccabe = { enabled = false },
+			},
+		},
+	},
 })
 
 vim.lsp.config("ruff", {
