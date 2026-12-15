@@ -1,73 +1,131 @@
--- Leader : doit être défini AVANT le chargement des plugins
+-- Passer à false tant qu'aucune Nerd Font n'est installée côté terminal :
+-- évite les carrés vides à la place des icônes.
+local NERD_FONT = true
+
+-- ----------------------------------------------------------------- leader --
+-- Avant tout chargement de plugin. Mêmes touches que la config du Mac.
 vim.g.mapleader = " "
-vim.g.maplocalleader = " "
+vim.g.maplocalleader = "\\"
 
 -- ----------------------------------------------------------------- options --
-local o = vim.o
+local opt = vim.opt
 
-o.number = true
-o.relativenumber = true
-o.signcolumn = "yes"
-o.cursorline = true
-o.scrolloff = 8
-o.wrap = false
+opt.updatetime = 300
+opt.undofile = true
+opt.mouse = "a"
+opt.confirm = true
+opt.swapfile = false
 
-o.expandtab = true
-o.shiftwidth = 4
-o.tabstop = 4
-o.softtabstop = 4
+-- Neovim >= 0.10 bascule automatiquement sur OSC 52 quand SSH_TTY est défini
+-- et qu'aucun outil de presse-papier local n'existe : le yank remonte alors
+-- dans le presse-papier Windows à travers le terminal. Dépend du support OSC 52
+-- du terminal ; si ça ne marche pas, commenter cette ligne.
+opt.clipboard = "unnamedplus"
 
-o.ignorecase = true
-o.smartcase = true
-o.inccommand = "split" -- aperçu live des :s///
+opt.number = true
+opt.relativenumber = true
+opt.signcolumn = "yes"
+opt.cursorline = true
+opt.termguicolors = true -- false si le terminal ne fait pas 24 bits
+vim.o.winborder = "rounded"
 
-o.undofile = true
-o.swapfile = false
-o.updatetime = 250
-o.timeoutlen = 400
+opt.expandtab = true
+opt.tabstop = 4
+opt.shiftwidth = 4
+opt.softtabstop = 4
+opt.smartindent = true
+opt.autoindent = true
 
-o.splitright = true
-o.splitbelow = true
-o.mouse = "a"
-o.clipboard = "" -- pas de X11 utile sur un noeud de calcul
+opt.ignorecase = true
+opt.smartcase = true
+opt.hlsearch = true
+opt.incsearch = true
+opt.inccommand = "split"
 
--- Passer à false si le terminal ne gère pas le 24 bits (test awk du dégradé)
-o.termguicolors = true
+opt.splitright = true
+opt.splitbelow = true
 
-o.list = true
-vim.opt.listchars = { tab = "> ", trail = "~", nbsp = "+" }
+opt.wrap = false
+opt.textwidth = 0
+opt.sidescroll = 1
+opt.scrolloff = 5
+opt.sidescrolloff = 8
+opt.conceallevel = 2
+opt.concealcursor = "nc"
 
--- Navigation native : filet de sécurité si telescope casse un jour
-o.path = vim.o.path .. ",**"
-o.wildmenu = true
-o.wildmode = "longest:full,full"
+opt.list = true
+opt.listchars = { tab = "» ", trail = "·", extends = "▸", precedes = "◂", nbsp = "␣" }
 
--- ----------------------------------------------------------------- keymaps --
+-- Filet de sécurité : navigation native si telescope casse un jour.
+opt.path:append("**")
+opt.wildmenu = true
+opt.wildmode = "longest:full,full"
+
+-- --------------------------------------------------------------- keymaps ---
 local map = vim.keymap.set
 
-map("n", "<Esc>", "<cmd>nohlsearch<CR>")
-map("n", "<leader>w", "<cmd>write<CR>", { desc = "Sauvegarder" })
-map("n", "<leader>q", "<cmd>quit<CR>", { desc = "Quitter" })
+map("n", "<C-d>", "<C-d>zz", { desc = "Scroll Down & Center" })
+map("n", "<C-u>", "<C-u>zz", { desc = "Scroll Up & Center" })
+map("n", "U", "<C-r>", { desc = "Redo" })
 
-map("n", "<C-h>", "<C-w>h")
-map("n", "<C-j>", "<C-w>j")
-map("n", "<C-k>", "<C-w>k")
-map("n", "<C-l>", "<C-w>l")
+-- j/k suivent les lignes écran, sauf avec un compte (5j reste 5 lignes réelles)
+map({ "n", "x" }, "j", "v:count == 0 ? 'gj' : 'j'", { expr = true, silent = true, desc = "Down" })
+map({ "n", "x" }, "k", "v:count == 0 ? 'gk' : 'k'", { expr = true, silent = true, desc = "Up" })
 
+map({ "i", "n", "s" }, "<Esc>", function()
+	vim.cmd("noh")
+	return "<Esc>"
+end, { expr = true, desc = "Escape and Clear hlsearch" })
+
+-- n avance toujours, N recule toujours, quel que soit le sens du dernier / ou ?
+map("n", "n", "'Nn'[v:searchforward].'zv'", { expr = true, desc = "Next Search Result" })
+map("x", "n", "'Nn'[v:searchforward]", { expr = true, desc = "Next Search Result" })
+map("o", "n", "'Nn'[v:searchforward]", { expr = true, desc = "Next Search Result" })
+map("n", "N", "'nN'[v:searchforward].'zv'", { expr = true, desc = "Prev Search Result" })
+map("x", "N", "'nN'[v:searchforward]", { expr = true, desc = "Prev Search Result" })
+map("o", "N", "'nN'[v:searchforward]", { expr = true, desc = "Prev Search Result" })
+
+-- Buffers : équivalents natifs de tes raccourcis bufferline
+map("n", "<leader>bb", "<cmd>enew<CR>", { desc = "New buffer" })
+map("n", "<leader>bn", "<cmd>bnext<CR>", { desc = "Next buffer" })
+map("n", "<leader>bp", "<cmd>bprevious<CR>", { desc = "Previous buffer" })
+map("n", "<leader>bx", "<cmd>bp|sp|bn|bd!<CR>", { desc = "Close current buffer" })
+
+-- Terminal natif à la place de toggleterm
+map("n", "<leader>tt", "<cmd>botright 15split | terminal<CR>", { desc = "Terminal" })
 map("t", "<Esc><Esc>", "<C-\\><C-n>", { desc = "Sortir du mode terminal" })
 
-map("v", "J", ":m '>+1<CR>gv=gv", { desc = "Descendre la selection" })
-map("v", "K", ":m '<-2<CR>gv=gv", { desc = "Monter la selection" })
-
+-- Diagnostics
 map("n", "[d", function()
 	vim.diagnostic.jump({ count = -1, float = true })
-end, { desc = "Diagnostic precedent" })
+end, { desc = "Diagnostic précédent" })
 map("n", "]d", function()
 	vim.diagnostic.jump({ count = 1, float = true })
 end, { desc = "Diagnostic suivant" })
-map("n", "<leader>d", vim.diagnostic.open_float, { desc = "Diagnostic sous le curseur" })
+map("n", "<leader>xd", vim.diagnostic.open_float, { desc = "Diagnostic sous le curseur" })
+map("n", "<leader>xq", vim.diagnostic.setloclist, { desc = "Diagnostics -> loclist" })
 
--- --------------------------------------------------------------- lazy.nvim --
+-- Surbrillance du texte copié / collé
+vim.api.nvim_create_autocmd({ "TextYankPost", "TextPutPost" }, {
+	group = vim.api.nvim_create_augroup("highlight_yank", { clear = true }),
+	callback = function()
+		if vim.hl and vim.hl.hl_op then
+			vim.hl.hl_op()
+		end
+	end,
+})
+
+-- q ferme les buffers utilitaires
+vim.api.nvim_create_autocmd("FileType", {
+	group = vim.api.nvim_create_augroup("close_with_q", { clear = true }),
+	pattern = { "help", "qf", "checkhealth", "lspinfo", "man", "startuptime", "notify" },
+	callback = function(event)
+		vim.bo[event.buf].buflisted = false
+		map("n", "q", "<cmd>close<CR>", { buffer = event.buf, silent = true, desc = "Quit buffer" })
+	end,
+})
+
+-- ------------------------------------------------------------- lazy.nvim ---
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
 if not (vim.uv or vim.loop).fs_stat(lazypath) then
 	local out = vim.fn.system({
@@ -79,7 +137,10 @@ if not (vim.uv or vim.loop).fs_stat(lazypath) then
 		lazypath,
 	})
 	if vim.v.shell_error ~= 0 then
-		vim.api.nvim_echo({ { "Echec du clonage de lazy.nvim :\n", "ErrorMsg" }, { out, "WarningMsg" } }, true, {})
+		vim.api.nvim_echo({
+			{ "Échec du clonage de lazy.nvim :\n", "ErrorMsg" },
+			{ out, "WarningMsg" },
+		}, true, {})
 		return
 	end
 end
@@ -87,88 +148,373 @@ vim.opt.rtp:prepend(lazypath)
 
 require("lazy").setup({
 
-	-- Theme ------------------------------------------------------------------
+	-- Thème ------------------------------------------------------------------
 	{
-		"folke/tokyonight.nvim",
+		"catppuccin/nvim",
+		name = "catppuccin",
 		lazy = false,
 		priority = 1000,
 		config = function()
-			vim.cmd.colorscheme("tokyonight-night")
+			require("catppuccin").setup({
+				transparent_background = true,
+				auto_integrations = true,
+			})
+			vim.cmd.colorscheme("catppuccin")
 		end,
 	},
 
-	-- Barre de statut (icons_enabled = false : pas besoin de Nerd Font) -------
+	-- which-key --------------------------------------------------------------
 	{
-		"nvim-lualine/lualine.nvim",
-		opts = { options = { icons_enabled = false, theme = "tokyonight" } },
+		"folke/which-key.nvim",
+		event = "VeryLazy",
+		opts = {
+			preset = "helix",
+			spec = {
+				{
+					mode = { "n", "x" },
+					{ "<leader>b", group = "buffer" },
+					{ "<leader>c", group = "code" },
+					{ "<leader>f", group = "file/find" },
+					{ "<leader>g", group = "git" },
+					{ "<leader>gh", group = "hunks" },
+					{ "<leader>l", group = "LSP" },
+					{ "<leader>lg", group = "goto" },
+					{ "<leader>m", group = "[M]-Surround" },
+					{ "<leader>t", group = "terminal/toggle" },
+					{ "<leader>x", group = "diagnostics/quickfix" },
+					{ "[", group = "prev" },
+					{ "]", group = "next" },
+					{ "g", group = "goto" },
+					{ "z", group = "fold" },
+				},
+			},
+		},
 	},
 
-	-- Recherche floue --------------------------------------------------------
+	-- Telescope --------------------------------------------------------------
 	{
 		"nvim-telescope/telescope.nvim",
 		branch = "0.1.x",
 		dependencies = { "nvim-lua/plenary.nvim" },
+		cmd = "Telescope",
+		opts = {
+			defaults = {
+				-- Sans fzf-native (binaire C à compiler), le tri par défaut suffit
+				-- largement à l'échelle d'un dépôt de travail.
+				layout_strategy = "flex",
+				path_display = { "truncate" },
+			},
+		},
+		keys = {
+			{
+				"<leader>ff",
+				function()
+					require("telescope.builtin").find_files()
+				end,
+				desc = "Find Files (cwd)",
+			},
+			{
+				"<leader>fg",
+				function()
+					require("telescope.builtin").live_grep()
+				end,
+				desc = "Live Grep (cwd)",
+			},
+			{
+				"<leader>fb",
+				function()
+					require("telescope.builtin").buffers()
+				end,
+				desc = "Find Buffers",
+			},
+			{
+				"<leader>fh",
+				function()
+					require("telescope.builtin").help_tags()
+				end,
+				desc = "Find Help",
+			},
+			{
+				"<leader>fk",
+				function()
+					require("telescope.builtin").keymaps()
+				end,
+				desc = "Find Keymaps",
+			},
+			{
+				"<leader>fo",
+				function()
+					require("telescope.builtin").oldfiles()
+				end,
+				desc = "Find Recent Files",
+			},
+			{
+				"<leader>fw",
+				function()
+					require("telescope.builtin").grep_string()
+				end,
+				desc = "Grep du mot sous le curseur",
+			},
+			{
+				"<leader>f/",
+				function()
+					require("telescope.builtin").current_buffer_fuzzy_find()
+				end,
+				desc = "Recherche dans le buffer",
+			},
+		},
+	},
+
+	-- Complétion -------------------------------------------------------------
+	{
+		"saghen/blink.cmp",
+		version = "1.*",
+		event = "InsertEnter",
+		opts = {
+			-- CRUCIAL ici : le matcher Rust de blink est un binaire précompilé
+			-- lié à une glibc récente, il ne démarrerait pas sur glibc 2.28.
+			-- L'implémentation Lua est plus lente mais sans dépendance binaire.
+			fuzzy = { implementation = "lua" },
+			signature = { enabled = true },
+			sources = { default = { "lsp", "path", "snippets" } },
+			completion = {
+				menu = { border = "rounded" },
+				documentation = { auto_show = true, auto_show_delay_ms = 200, window = { border = "rounded" } },
+			},
+		},
+	},
+
+	-- Treesitter (branche main : master est gelée et ne gère pas 0.12+) -------
+	{
+		"nvim-treesitter/nvim-treesitter",
+		branch = "main",
+		lazy = false,
+		enabled = vim.fn.executable("gcc") == 1,
+		build = function()
+			require("nvim-treesitter").update()
+		end,
+		config = function()
+			local ts = require("nvim-treesitter")
+			ts.install({
+				"lua",
+				"vim",
+				"vimdoc",
+				"python",
+				"bash",
+				"c",
+				"cpp",
+				"fortran",
+				"json",
+				"yaml",
+				"toml",
+				"markdown",
+				"markdown_inline",
+			})
+
+			-- Sur `main`, le plugin n'installe que parsers et queries : la
+			-- coloration et l'indentation se câblent à la main.
+			local available
+			vim.api.nvim_create_autocmd("FileType", {
+				group = vim.api.nvim_create_augroup("treesitter-attach", { clear = true }),
+				callback = function(args)
+					local lang = vim.treesitter.language.get_lang(args.match)
+					if not lang then
+						return
+					end
+
+					local function attach(buf)
+						if vim.treesitter.query.get(lang, "highlights") then
+							vim.treesitter.start(buf, lang)
+						end
+						if vim.treesitter.query.get(lang, "indents") then
+							vim.bo[buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+						end
+					end
+
+					if vim.treesitter.language.add(lang) then
+						return attach(args.buf)
+					end
+					-- Équivalent de l'ancien auto_install
+					available = available or ts.get_available()
+					if vim.list_contains(available, lang) then
+						ts.install(lang):await(vim.schedule_wrap(function(_, ok)
+							if ok and vim.api.nvim_buf_is_valid(args.buf) then
+								attach(args.buf)
+							end
+						end))
+					end
+				end,
+			})
+		end,
+	},
+
+	-- Navigation -------------------------------------------------------------
+	{
+		"folke/flash.nvim",
+		event = "VeryLazy",
 		opts = {},
 		keys = {
-			{ "<leader>ff", "<cmd>Telescope find_files<CR>", desc = "Fichiers" },
-			{ "<leader>fg", "<cmd>Telescope live_grep<CR>", desc = "Grep (requiert ripgrep)" },
-			{ "<leader>fb", "<cmd>Telescope buffers<CR>", desc = "Buffers" },
-			{ "<leader>fh", "<cmd>Telescope help_tags<CR>", desc = "Aide" },
-			{ "<leader>fd", "<cmd>Telescope diagnostics<CR>", desc = "Diagnostics" },
+			{
+				"s",
+				mode = { "n", "x", "o" },
+				function()
+					require("flash").jump()
+				end,
+				desc = "Flash",
+			},
+			{
+				"S",
+				mode = { "n", "x", "o" },
+				function()
+					require("flash").treesitter()
+				end,
+				desc = "Flash Treesitter",
+			},
+			{
+				"r",
+				mode = "o",
+				function()
+					require("flash").remote()
+				end,
+				desc = "Remote Flash",
+			},
+			{
+				"<c-s>",
+				mode = "c",
+				function()
+					require("flash").toggle()
+				end,
+				desc = "Toggle Flash Search",
+			},
+		},
+	},
+
+	{
+		"stevearc/oil.nvim",
+		lazy = false,
+		dependencies = NERD_FONT and { { "nvim-mini/mini.icons", opts = {} } } or {},
+		opts = { view_options = { show_hidden = true } },
+		keys = { { "<leader>n", "<cmd>Oil --float<CR>", desc = "Ouvrir le dossier parent (Oil)" } },
+	},
+
+	-- Édition ----------------------------------------------------------------
+	{ "nvim-mini/mini.pairs", version = false, opts = {} },
+	{ "nvim-mini/mini.ai", version = false, event = "VeryLazy", opts = {} },
+	{
+		"nvim-mini/mini.surround",
+		version = false,
+		opts = {
+			-- Remappé sur <leader>m comme sur le Mac, le préfixe gs par défaut
+			-- n'est pas utilisé.
+			mappings = {
+				add = "<leader>ma",
+				delete = "<leader>md",
+				find = "<leader>mf",
+				find_left = "<leader>mF",
+				highlight = "<leader>mh",
+				replace = "<leader>mr",
+				update_n_lines = "<leader>mn",
+			},
+		},
+	},
+	{
+		"nvim-mini/mini.move",
+		version = false,
+		opts = {
+			mappings = {
+				left = "<M-h>",
+				right = "<M-l>",
+				down = "<M-j>",
+				up = "<M-k>",
+				line_left = "<M-h>",
+				line_right = "<M-l>",
+				line_down = "<M-j>",
+				line_up = "<M-k>",
+			},
+			options = { reindent_linewise = true },
 		},
 	},
 
 	-- Git --------------------------------------------------------------------
-	{ "lewis6991/gitsigns.nvim", opts = {} },
-
-	-- Explorateur de fichiers editable comme un buffer -----------------------
 	{
-		"stevearc/oil.nvim",
-		opts = { view_options = { show_hidden = true } },
-		keys = { { "-", "<cmd>Oil<CR>", desc = "Explorateur de fichiers" } },
+		"lewis6991/gitsigns.nvim",
+		event = { "BufReadPre", "BufNewFile" },
+		opts = {
+			on_attach = function(buf)
+				local gs = require("gitsigns")
+				local function m(l, r, d)
+					map("n", l, r, { buffer = buf, desc = d })
+				end
+				m("]h", function()
+					gs.nav_hunk("next")
+				end, "Hunk suivant")
+				m("[h", function()
+					gs.nav_hunk("prev")
+				end, "Hunk précédent")
+				m("<leader>ghp", gs.preview_hunk, "Preview hunk")
+				m("<leader>ghr", gs.reset_hunk, "Reset hunk")
+				m("<leader>ghs", gs.stage_hunk, "Stage hunk")
+				m("<leader>ghb", function()
+					gs.blame_line({ full = true })
+				end, "Blame line")
+			end,
+		},
 	},
 
-	-- Petits utilitaires, Lua pur, zero dependance ---------------------------
-	{ "echasnovski/mini.pairs", opts = {} },
-	{ "echasnovski/mini.surround", opts = {} },
-	{ "echasnovski/mini.comment", opts = {} },
-
-	-- Treesitter : desactive automatiquement si gcc est absent ---------------
+	-- Barre de statut --------------------------------------------------------
 	{
-		"nvim-treesitter/nvim-treesitter",
-		branch = "master",
-		build = ":TSUpdate",
-		enabled = vim.fn.executable("gcc") == 1,
-		config = function()
-			require("nvim-treesitter.configs").setup({
-				ensure_installed = {
-					"python",
-					"lua",
-					"c",
-					"cpp",
-					"fortran",
-					"bash",
-					"json",
-					"yaml",
-					"toml",
-					"markdown",
+		"nvim-lualine/lualine.nvim",
+		event = "VeryLazy",
+		opts = {
+			options = { theme = "auto", icons_enabled = NERD_FONT, globalstatus = true },
+			sections = {
+				lualine_x = {
+					{
+						function()
+							return "  @" .. vim.fn.reg_recording()
+						end,
+						cond = function()
+							return vim.fn.reg_recording() ~= ""
+						end,
+						color = { fg = "#f38ba8", gui = "bold" },
+					},
+					"encoding",
+					"filetype",
 				},
-				highlight = { enable = true },
-				indent = { enable = true },
-			})
-		end,
+			},
+		},
 	},
 }, {
-	-- Pas d'appel reseau au demarrage : indispensable si le proxy tombe
+	-- Aucun appel réseau au démarrage : indispensable si le proxy tombe.
 	checker = { enabled = false },
 	change_detection = { notify = false },
 })
 
--- --------------------------------------------------- LSP (API native 0.11+) --
+-- ===================================================== LSP (API native 0.11+)
 vim.diagnostic.config({
 	virtual_text = true,
 	severity_sort = true,
-	float = { border = "rounded", source = true },
+	float = { border = "rounded", source = true, header = "", prefix = "" },
+	signs = NERD_FONT and {
+		text = {
+			[vim.diagnostic.severity.ERROR] = " ",
+			[vim.diagnostic.severity.WARN] = " ",
+			[vim.diagnostic.severity.INFO] = " ",
+			[vim.diagnostic.severity.HINT] = " ",
+		},
+	} or true,
+})
+
+-- Déclaration des serveurs. Aucun n'est activé ici : voir la boucle plus bas.
+vim.lsp.config("basedpyright", {
+	cmd = { "basedpyright-langserver", "--stdio" },
+	filetypes = { "python" },
+	root_markers = { "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", ".git" },
+	settings = {
+		basedpyright = {
+			analysis = { typeCheckingMode = "standard", diagnosticMode = "openFilesOnly" },
+		},
+	},
 })
 
 vim.lsp.config("pylsp", {
@@ -183,20 +529,78 @@ vim.lsp.config("ruff", {
 	root_markers = { "pyproject.toml", "ruff.toml", ".git" },
 })
 
--- N'active que les serveurs effectivement installes : aucune erreur au
--- demarrage si pylsp ou ruff manquent.
-for name, exe in pairs({ pylsp = "pylsp", ruff = "ruff" }) do
+vim.lsp.config("clangd", {
+	cmd = { "clangd", "--background-index" },
+	filetypes = { "c", "cpp" },
+	root_markers = { "compile_commands.json", ".clangd", ".git" },
+})
+
+-- N'active que les serveurs réellement présents dans le PATH : rien à
+-- commenter quand un binaire manque, et aucune erreur au démarrage.
+local servers = {
+	basedpyright = "basedpyright-langserver",
+	pylsp = "pylsp",
+	ruff = "ruff",
+	clangd = "clangd",
+}
+-- basedpyright et pylsp font le même travail : si les deux sont installés on
+-- ne garde que basedpyright, pour ne pas dupliquer les diagnostics.
+if vim.fn.executable(servers.basedpyright) == 1 then
+	servers.pylsp = nil
+end
+for name, exe in pairs(servers) do
 	if vim.fn.executable(exe) == 1 then
 		vim.lsp.enable(name)
 	end
 end
 
--- Autocompletion native, sans nvim-cmp ni blink
+vim.lsp.inlay_hint.enable(true)
+
 vim.api.nvim_create_autocmd("LspAttach", {
-	callback = function(args)
-		local client = vim.lsp.get_client_by_id(args.data.client_id)
-		if client and client:supports_method("textDocument/completion") then
-			vim.lsp.completion.enable(true, client.id, args.buf, { autotrigger = true })
+	group = vim.api.nvim_create_augroup("lsp-attach", { clear = true }),
+	callback = function(event)
+		local function m(keys, func, desc, mode)
+			map(mode or "n", keys, func, { buffer = event.buf, desc = "LSP: " .. desc })
 		end
+
+		-- Mêmes préfixes que sur le Mac : <leader>lg* pour la navigation.
+		m("<leader>lgd", function()
+			require("telescope.builtin").lsp_definitions()
+		end, "[G]oto [d]efinition")
+		m("<leader>lgD", vim.lsp.buf.declaration, "[G]oto [D]eclaration")
+		m("<leader>lgr", function()
+			require("telescope.builtin").lsp_references()
+		end, "[G]oto [R]eferences")
+		m("<leader>lgi", function()
+			require("telescope.builtin").lsp_implementations()
+		end, "[G]oto [I]mplementation")
+		m("<leader>lgt", function()
+			require("telescope.builtin").lsp_type_definitions()
+		end, "[G]oto [T]ype Definition")
+		m("<leader>lgO", function()
+			require("telescope.builtin").lsp_document_symbols()
+		end, "[O]pen D[O]cument Symbols")
+		m("<leader>lgW", function()
+			require("telescope.builtin").lsp_dynamic_workspace_symbols()
+		end, "[O]pen [W]orkspace Symbols")
+
+		m("K", vim.lsp.buf.hover, "Hover Documentation")
+		-- gra / grn sont les keymaps natifs 0.11+ ; on double avec les <leader>
+		-- de la config du Mac pour garder les deux réflexes.
+		m("<leader>ca", vim.lsp.buf.code_action, "[C]ode [A]ction", { "n", "v" })
+		m("<leader>cn", vim.lsp.buf.rename, "Re[n]ame")
+		m("<leader>cf", function()
+			vim.lsp.buf.format({ async = true })
+		end, "[F]ormat Buffer")
+
+		m("<leader>th", function()
+			vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled({ bufnr = event.buf }), { bufnr = event.buf })
+		end, "Toggle Inlay [H]ints")
+
+		-- Complétion native désactivée : blink.cmp s'en charge.
 	end,
 })
+
+-- Surcouche locale non versionnée (chemins ou réglages propres à la machine).
+-- Créer ~/.config/nvim/lua/local.lua et l'ajouter au .gitignore.
+pcall(require, "local")
