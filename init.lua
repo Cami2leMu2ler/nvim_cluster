@@ -76,7 +76,7 @@ vim.api.nvim_create_autocmd("VimLeave", {
 	end,
 })
 
--- Filet de sécurité : navigation native si telescope casse un jour.
+-- Filet de sécurité : navigation native si le picker casse un jour.
 opt.path:append("**")
 opt.wildmenu = true
 opt.wildmode = "longest:full,full"
@@ -217,80 +217,108 @@ require("lazy").setup({
 		},
 	},
 
-	-- Telescope --------------------------------------------------------------
+	-- Pickers, entrées, notifications --------------------------------------
+	-- snacks remplace telescope : telescope 0.1.x s'appuie sur des API que
+	-- Neovim a fait évoluer (ft_to_lang, make_position_params sans
+	-- position_encoding) et casse en 0.13. snacks est maintenu au rythme de
+	-- nvim, en Lua pur, sans dépendance binaire.
+	--
+	-- `grep` a besoin de ripgrep dans le PATH ; sans lui, seul le picker de
+	-- fichiers fonctionne.
 	{
-		"nvim-telescope/telescope.nvim",
-		branch = "0.1.x",
-		dependencies = { "nvim-lua/plenary.nvim" },
-		cmd = "Telescope",
+		"folke/snacks.nvim",
+		priority = 1000,
+		lazy = false,
+		---@type snacks.Config
 		opts = {
-			defaults = {
-				-- Sans fzf-native (binaire C à compiler), le tri par défaut suffit
-				-- largement à l'échelle d'un dépôt de travail.
-				layout_strategy = "flex",
-				path_display = { "truncate" },
-				-- telescope 0.1.x appelle nvim-treesitter.parsers.ft_to_lang(),
-				-- une API de la branche master qui n'existe plus sur main.
-				-- L'aperçu retombe sur la syntaxe regex de vim.
-				preview = { treesitter = false },
-			},
+			-- Désactive treesitter/LSP au-dessus d'un seuil de taille. Utile
+			-- ici : les logs de calcul et les fichiers de maillage sont gros.
+			bigfile = { enabled = true },
+			-- Remplace vim.ui.input par une fenêtre flottante.
+			input = { enabled = true },
+			notifier = { enabled = true },
+			-- ui_select pose vim.ui.select : les menus de code action passent
+			-- par le picker au lieu de la ligne de commande.
+			picker = { enabled = true, ui_select = true },
 		},
 		keys = {
 			{
 				"<leader>ff",
 				function()
-					require("telescope.builtin").find_files()
+					Snacks.picker.files()
 				end,
-				desc = "Find Files (cwd)",
+				desc = "Fichiers",
 			},
 			{
 				"<leader>fg",
 				function()
-					require("telescope.builtin").live_grep()
+					Snacks.picker.grep()
 				end,
-				desc = "Live Grep (cwd)",
+				desc = "Grep (ripgrep)",
 			},
 			{
 				"<leader>fb",
 				function()
-					require("telescope.builtin").buffers()
+					Snacks.picker.buffers()
 				end,
-				desc = "Find Buffers",
+				desc = "Buffers",
 			},
 			{
 				"<leader>fh",
 				function()
-					require("telescope.builtin").help_tags()
+					Snacks.picker.help()
 				end,
-				desc = "Find Help",
+				desc = "Aide",
 			},
 			{
 				"<leader>fk",
 				function()
-					require("telescope.builtin").keymaps()
+					Snacks.picker.keymaps()
 				end,
-				desc = "Find Keymaps",
+				desc = "Keymaps",
 			},
 			{
 				"<leader>fo",
 				function()
-					require("telescope.builtin").oldfiles()
+					Snacks.picker.recent()
 				end,
-				desc = "Find Recent Files",
+				desc = "Fichiers récents",
 			},
 			{
 				"<leader>fw",
 				function()
-					require("telescope.builtin").grep_string()
+					Snacks.picker.grep_word()
 				end,
 				desc = "Grep du mot sous le curseur",
+				mode = { "n", "x" },
 			},
 			{
 				"<leader>f/",
 				function()
-					require("telescope.builtin").current_buffer_fuzzy_find()
+					Snacks.picker.lines()
 				end,
 				desc = "Recherche dans le buffer",
+			},
+			{
+				"<leader>fr",
+				function()
+					Snacks.picker.resume()
+				end,
+				desc = "Rouvrir le dernier picker",
+			},
+			{
+				"<leader>fn",
+				function()
+					Snacks.picker.notifications()
+				end,
+				desc = "Historique des notifications",
+			},
+			{
+				"<leader>xx",
+				function()
+					Snacks.picker.diagnostics()
+				end,
+				desc = "Diagnostics (projet)",
 			},
 		},
 	},
@@ -667,24 +695,29 @@ vim.api.nvim_create_autocmd("LspAttach", {
 		end
 
 		-- Mêmes préfixes que sur le Mac : <leader>lg* pour la navigation.
+		--
+		-- Pickers snacks : liste filtrable avec aperçu, saut direct s'il n'y
+		-- a qu'un résultat.
 		m("<leader>lgd", function()
-			require("telescope.builtin").lsp_definitions()
+			Snacks.picker.lsp_definitions()
 		end, "[G]oto [d]efinition")
-		m("<leader>lgD", vim.lsp.buf.declaration, "[G]oto [D]eclaration")
+		m("<leader>lgD", function()
+			Snacks.picker.lsp_declarations()
+		end, "[G]oto [D]eclaration")
 		m("<leader>lgr", function()
-			require("telescope.builtin").lsp_references()
+			Snacks.picker.lsp_references()
 		end, "[G]oto [R]eferences")
 		m("<leader>lgi", function()
-			require("telescope.builtin").lsp_implementations()
+			Snacks.picker.lsp_implementations()
 		end, "[G]oto [I]mplementation")
 		m("<leader>lgt", function()
-			require("telescope.builtin").lsp_type_definitions()
+			Snacks.picker.lsp_type_definitions()
 		end, "[G]oto [T]ype Definition")
 		m("<leader>lgO", function()
-			require("telescope.builtin").lsp_document_symbols()
+			Snacks.picker.lsp_symbols()
 		end, "[O]pen D[O]cument Symbols")
 		m("<leader>lgW", function()
-			require("telescope.builtin").lsp_dynamic_workspace_symbols()
+			Snacks.picker.lsp_workspace_symbols()
 		end, "[O]pen [W]orkspace Symbols")
 
 		m("K", vim.lsp.buf.hover, "Hover Documentation")
